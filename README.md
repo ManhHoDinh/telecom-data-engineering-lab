@@ -1,132 +1,97 @@
 # Telecom Data Engineering Lab
 
-A progressive, hands-on Data Engineering learning lab built around a synthetic **Telecom Data Intelligence Platform**.
+A progressive, end-to-end Data Engineering apprenticeship platform built around a synthetic **Telecom Data Intelligence Platform** (Phases 0–10).
 
-## Purpose
-
-This repository is a long-term engineering apprenticeship designed to build Data Engineering skills from pure data fundamentals and SQL mastery up to data pipelines, data warehousing, distributed processing, analytics/ML, and production architecture.
-
-## Current Phase: Phase 0 — Environment & Engineering Foundations (Infrastructure V1)
+## Architecture Overview
 
 ```
-[data/sample/*.csv]
-        │
-        ▼  Python loader (idempotent upsert via psycopg)
-[PostgreSQL 16 (Docker)]  ◄── SQL exercises & validation scripts
+Synthetic Telecom Generator (CSV + JSONL, deterministic seed, defect injection)
+   │
+   ▼  Phase 4 ELT (Bronze JSONB -> Quality Gate / Quarantine -> Silver Upsert + Watermarks)
+PostgreSQL 16 (Docker, 512m limit)
+   │
+   ├──► Phase 6 dbt Core (Kimball Star Schema in `gold.*` + SCD2 `snap_customers` + 41 dbt tests)
+   │       │
+   │       ├──► Phase 5/8 Parquet Lakehouse + DuckDB OLAP & Engine Benchmark
+   │       ├──► Phase 7 Executive, Network, Experience, Revenue & Incident RCA Dashboard (HTML/JSON)
+   │       └──► Phase 9 Reproducible ML (K-Means/PCA, Random Forest Churn/Congestion, Forecasting)
 ```
 
-### Technologies Used (Phase 0)
+## Technologies Used
 
-| Component | Technology | Why Now |
-| :--- | :--- | :--- |
-| Language & Runtime | Python 3.13 + `uv` virtual environment | Lightweight scripting, validation, and data loading |
-| Relational Database | PostgreSQL `16.6-bookworm` (Docker) | Industry-standard RDBMS for SQL mastery and relational modeling |
-| Containerization | Docker + Docker Compose | Reproducible local database without polluting Windows host |
-| DB Driver & Testing | `psycopg[binary]`, `python-dotenv`, `pytest` | Clean DB access, env config, and automated verification |
+- **Core Always-On Stack:** Python `3.13.1`, `uv`, Docker + Docker Compose, PostgreSQL `16.6-bookworm`, `psycopg`, `dbt-postgres`, `duckdb`, `pyarrow`, `pandas`, `scikit-learn`, `pytest`.
+- **Optional Profiled Stack (`infra/optional-stack.compose.yml`):** MinIO, Metabase, Apache Spark, Kafka, plus Airflow DAG blueprint (`dags/telecom_daily_elt_dag.py`).
 
 ## Prerequisites
 
-Verified on Windows 11 Pro (x64, 4 cores / 8 threads, ~24 GB RAM):
+- Windows 11 Pro (x64) with Docker Desktop (WSL2 running)
+- Python 3.11–3.13 and `uv`
+- Git
 
-- Docker Desktop (running WSL2 backend)
-- Python 3.11–3.13 (Python 3.13.1 verified) and `uv` (or `pip`)
-- Git 2.35+
+## Quick Start & End-to-End Execution
 
-## Quick Start
-
-### 1. Configure environment variables
-
-`.env` is pre-created from `.env.example` for local development (ignored by Git). Review or customize it if needed:
+### 1. Start PostgreSQL & Sync Python Environment
 
 ```powershell
-Copy-Item .env.example .env  # if .env does not exist yet
+Copy-Item .env.example .env   # if .env does not exist
+docker compose up -d --wait
+uv sync --python 3.13
 ```
 
-### 2. Start PostgreSQL container
+### 2. Apply ELT Schemas (only needed if `pg_data` already existed prior to Phase 4)
 
 ```powershell
-docker compose up -d
+Get-Content infra/postgres/02_elt_schemas.sql | docker compose exec -T postgres psql -U telecom_de -d telecom_lab
 ```
 
-Check health:
+### 3. Generate Data & Run ELT Pipeline (Phases 3–4)
 
 ```powershell
-docker compose ps
+uv run python scripts/utilities/generate_data.py --preset small --seed 42
+uv run python scripts/utilities/profile_data.py --input-dir data/raw/small
+uv run python scripts/utilities/run_pipeline.py --input-dir data/raw/small --mode full
 ```
 
-### 3. Activate Python environment (if not already synced)
-
-Using `uv`:
+### 4. Build Warehouse Models & Parquet Lakehouse (Phases 5–6)
 
 ```powershell
-uv sync
+uv run dbt snapshot --project-dir dbt --profiles-dir dbt
+uv run dbt run --project-dir dbt --profiles-dir dbt
+uv run dbt test --project-dir dbt --profiles-dir dbt
+uv run python scripts/utilities/export_lakehouse.py
 ```
 
-Or using standard `venv` + `pip`:
+### 5. Generate BI Reports, Run Benchmark & ML Pipelines (Phases 7–9)
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements\base.txt
+uv run python scripts/utilities/generate_reports.py
+uv run python scripts/utilities/run_benchmark.py
+uv run python scripts/utilities/run_ml_pipeline.py
 ```
 
-### 4. Load the tiny sample dataset (idempotent)
+View the interactive BI report at `dashboards/telecom_executive_dashboard.html`.
 
-```powershell
-uv run python scripts/setup/load_sample_data.py
-```
-
-### 5. Validate environment & run tests
+### 6. Run Validation & Automated Tests
 
 ```powershell
 uv run python scripts/validation/validate_env.py
 uv run pytest -v
 ```
 
-### 6. Run interactive SQL via Docker `psql`
-
-Because `psql` is not installed natively on the Windows host, connect via the container:
+### 7. Interactive SQL (`psql` via Docker)
 
 ```powershell
 docker compose exec postgres psql -U telecom_de -d telecom_lab
 ```
 
-Or execute a `.sql` file directly:
-
-```powershell
-Get-Content sql/exercises/01_first_exploration.sql | docker compose exec -T postgres psql -U telecom_de -d telecom_lab
-```
-
 ## Stop & Reset Commands
 
-- **Stop database (preserves data):**
-  ```powershell
-  docker compose stop
-  ```
-- **Stop and remove container (preserves named volume `pg_data`):**
-  ```powershell
-  docker compose down
-  ```
-- **Full reset (WARNING: deletes all database data in `pg_data`):**
-  ```powershell
-  docker compose down -v
-  ```
-
-## Repository Structure (Phase 0)
-
-- `data/sample/` — Deterministic tiny Telecom CSV dataset
-- `docs/` — Roadmap, progress tracker, architecture docs, ADRs, data dictionary, lessons
-- `exercises/phase_0/` — Hands-on environment and data discovery tasks
-- `infra/postgres/` — Initial DDL schema (`init.sql`)
-- `scripts/setup/` — Idempotent sample data loader
-- `scripts/validation/` — Environment & DB health validator
-- `sql/exercises/` — Progressive SQL exercises
-- `src/common/` — Shared config, logging, and PostgreSQL connection helpers
-- `tests/` — Unit and integration tests
+- **Stop database (preserves data):** `docker compose stop`
+- **Stop & remove container (preserves volume):** `docker compose down`
+- **Full destructive reset (WARNING: wipes `telecom_pg_data`):** `docker compose down -v`
 
 ## Troubleshooting
 
-- **Docker daemon error / connection refused:** Ensure Docker Desktop is running (`wsl -l -v` shows `docker-desktop Running`).
-- **Slow PostgreSQL connection (~130s delay on Windows):** Ensure `POSTGRES_HOST=127.0.0.1` in `.env` rather than `localhost`. Because Docker maps `127.0.0.1:5432`, `localhost` can cause `libpq`/`psycopg` to wait for IPv6 (`::1`) timeout before falling back to IPv4.
-- **Port `5432` already in use:** Change `POSTGRES_PORT` in `.env` (e.g., to `5433`) and restart with `docker compose up -d`.
-- **Table missing on first start:** If `pg_data` volume existed before `init.sql` was added, inspect logs (`docker compose logs postgres`). Only reset with `docker compose down -v` if you intentionally want a clean database.
+- **Slow PostgreSQL connection (~130s delay on Windows):** Ensure `POSTGRES_HOST=127.0.0.1` in `.env` rather than `localhost` to avoid IPv6 `::1` fallback timeouts.
+- **Docker daemon not ready:** Ensure Docker Desktop is running (`wsl -l -v` shows `docker-desktop Running`).
+- **Large dataset blocked:** Preset `large` triggers a hardware guardrail if free disk < 5 GB; use `small` or `medium` for local study.

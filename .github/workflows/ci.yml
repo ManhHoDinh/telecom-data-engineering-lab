@@ -1,0 +1,42 @@
+name: Telecom Lab CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-and-integration-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.6-bookworm
+        env:
+          POSTGRES_DB: telecom_lab
+          POSTGRES_USER: telecom_de
+          POSTGRES_PASSWORD: telecom_dev_password_change_me
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: telecom_lab
+      POSTGRES_USER: telecom_de
+      POSTGRES_PASSWORD: telecom_dev_password_change_me
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync
+      - run: psql "$DATABASE_URL" -f infra/postgres/init.sql -f infra/postgres/02_elt_schemas.sql
+        env:
+          DATABASE_URL: postgresql://telecom_de:telecom_dev_password_change_me@127.0.0.1:5432/telecom_lab
+      - run: uv run pytest -v
+      - run: uv run dbt parse --project-dir dbt --profiles-dir dbt

@@ -1,0 +1,64 @@
+presets:
+  tiny:
+    description: "Fast development, unit tests, and manual inspection"
+    num_regions: 4
+    num_towers: 16
+    num_customers: 80
+    days: 14
+    avg_sessions_per_sub_day: 2.0
+    outage_probability: 0.03
+    incident_region: "REG-HCM"
+    defects:
+      duplicate_rate: 0.03
+      null_rate: 0.02
+      late_arrival_rate: 0.05
+      invalid_rate: 0.02
+      inconsistent_format_rate: 0.03
+
+  small:
+    description: "Local pipeline, dbt warehouse, analytics, and ML training"
+    num_regions: 6
+    num_towers: 42
+    num_customers: 500
+    days: 45
+    avg_sessions_per_sub_day: 2.5
+    outage_probability: 0.025
+    incident_region: "REG-HCM"
+    defects:
+      duplicate_rate: 0.02
+      null_rate: 0.02
+      late_arrival_rate: 0.04
+      invalid_rate: 0.015
+      inconsistent_format_rate: 0.02
+
+  medium:
+    description: "Realistic local workload for SQL performance & DuckDB/Pandas benchmarks"
+    num_regions: 8
+    num_towers: 120
+    num_customers: 3000
+    days: 60
+    avg_sessions_per_sub_day: 3.0
+    outage_probability: 0.02
+    incident_region: "REG-HCM"
+    defects:
+      duplicate_rate: 0.015
+      null_rate: 0.015
+      late_arrival_rate: 0.03
+      invalid_rate: 0.01
+      inconsistent_format_rate: 0.015
+
+  large:
+    description: "Large stress test (requires >= 4 GB free RAM and >= 5 GB free disk)"
+    num_regions: 10
+    num_towers: 350
+    num_customers: 25000
+    days: 90
+    avg_sessions_per_sub_day: 3.0
+    outage_probability: 0.02
+    incident_region: "REG-HCM"
+    defects:
+      duplicate_rate: 0.01
+      null_rate: 0.01
+      late_arrival_rate: 0.02
+      invalid_rate: 0.01
+      inconsistent_format_rate: 0.01

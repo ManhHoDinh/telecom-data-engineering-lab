@@ -12,6 +12,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./infra/postgres/02_elt_schemas.sql:/docker-entrypoint-initdb.d/02_elt_schemas.sql:ro
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-telecom_de} -d ${POSTGRES_DB:-telecom_lab}"]

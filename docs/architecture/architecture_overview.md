@@ -1,40 +1,30 @@
-# Architecture Overview — Infrastructure V1 (Phase 0)
+# Architecture Overview — Telecom Data Intelligence Platform
 
-## Design Goal
-
-Establish a minimal, reproducible, low-footprint local Data Engineering foundation tailored to the host machine:
-
-- **OS:** Windows 11 Pro (x64)
-- **CPU:** Intel Core i7-1195G7 (4 cores / 8 threads)
-- **RAM:** ~23.7 GB total (~7.9 GB free at baseline)
-- **Storage:** ~27.5 GB free on `D:\`, ~35.7 GB free on `C:\`
-
-## V1 Architecture Diagram
+## End-to-End Platform Flow (Phases 0–9 Implemented)
 
 ```mermaid
-flowchart LR
-    subgraph LocalRepo["Local Repository (D:\\Data\\telecom-data-engineering-lab)"]
-        CSV["data/sample/*.csv\n(Tiny Telecom Dataset)"]
-        Loader["scripts/setup/load_sample_data.py\n(Python + psycopg)"]
-        Validator["scripts/validation/validate_env.py\n& pytest suite"]
-        SQL["infra/postgres/init.sql\n& sql/exercises/*.sql"]
-    end
+flowchart TB
+    Gen["Phase 3: Synthetic Telecom Generator\n(tiny / small / medium / large)\nCSV + JSONL + Defect Injection"]
+    Bronze["Phase 4: Bronze Layer\n(bronze.raw_records JSONB + schema_version)"]
+    QGate["Quality Gate & Profiler\n(Normalize, Dedup, FK/Range Check)"]
+    Quar["Quarantine\n(silver.quarantine_records + data/quarantine)"]
+    Silver["Phase 4: Silver Layer\n(15 Clean Relational Tables + ops.watermarks)"]
+    Dbt["Phase 6: dbt Core\n(Kimball Star Schema in gold + SCD2 Snapshot)"]
+    Lake["Phase 5/8: Parquet Lakehouse\n(data/processed/lakehouse + DuckDB)"]
+    BI["Phase 7: BI Reports & RCA\n(HTML Dashboard + JSON Summary)"]
+    ML["Phase 9: Reproducible ML\n(Clustering, Churn/Congestion RF, Forecasting)\n-> ml.* tables"]
 
-    subgraph Docker["Docker Desktop (WSL2)"]
-        PG[("PostgreSQL 16.6-bookworm\nContainer: telecom_postgres\nPort: 5432\nMem limit: 512MB")]
-        Vol[("Docker Volume:\npg_data")]
-        PG --- Vol
-    end
-
-    CSV --> Loader
-    Loader -->|"Idempotent UPSERT\n(TCP localhost:5432)"| PG
-    SQL -->|"Schema Init & Queries"| PG
-    Validator -->|"Health & Integrity Checks"| PG
+    Gen --> Bronze --> QGate
+    QGate -->|Invalid| Quar
+    QGate -->|Valid & Deduplicated| Silver
+    Silver --> Dbt
+    Dbt --> Lake
+    Dbt --> BI
+    Dbt --> ML
+    Silver --> ML
 ```
 
-## Storage & Resource Constraints
+## Hardware-Conscious Design
 
-1. **Image Reuse:** Uses `postgres:16.6-bookworm` already cached locally (432 MB), saving disk space and avoiding unnecessary pulls.
-2. **Memory Cap:** PostgreSQL container is capped at `512m` memory so the host retains plenty of RAM for IDE, browser, and future tools.
-3. **Persistence:** Database state lives in the named Docker volume `pg_data` (inside WSL2 ext4), avoiding Windows NTFS bind-mount permission issues and slow I/O.
-4. **Deferred Complexity:** No Airflow, dbt, MinIO, Spark, Kafka, or BI tools yet. Each will be added in later phases only when the curriculum introduces the problem they solve.
+- **Always-On Core:** PostgreSQL `16.6-bookworm` (`512m` memory cap) + Python 3.13 `.venv` (`dbt-postgres`, `duckdb`, `pyarrow`, `scikit-learn`).
+- **Optional Heavy Profiles (`infra/optional-stack.compose.yml`):** MinIO (`--profile minio`), Metabase (`--profile metabase`), Kafka (`--profile kafka`), and Apache Spark (`--profile spark`), separated to protect the host's ~8 GB free RAM and ~35 GB free `C:\` disk space.

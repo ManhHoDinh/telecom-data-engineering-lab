@@ -7,6 +7,11 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
     "psycopg[binary]>=3.2,<4.0",
     "python-dotenv>=1.0,<2.0",
+    "duckdb>=1.1,<2.0",
+    "pandas>=2.2,<3.0",
+    "pyarrow>=17.0,<20.0",
+    "scikit-learn>=1.5,<2.0",
+    "dbt-postgres>=1.8,<2.0",
 ]
 
 [dependency-groups]

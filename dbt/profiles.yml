@@ -1,0 +1,12 @@
+telecom_dw:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | as_number }}"
+      user: "{{ env_var('POSTGRES_USER', 'telecom_de') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD', 'telecom_dev_password_change_me') }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'telecom_lab') }}"
+      schema: gold
+      threads: 4

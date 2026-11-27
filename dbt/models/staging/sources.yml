@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: silver
+    description: "Validated, deduplicated telecom entities loaded by Phase 4 ELT pipeline."
+    tables:
+      - name: regions
+      - name: network_technologies
+      - name: cell_towers
+      - name: mobile_plans
+      - name: customers
+      - name: subscriptions
+      - name: network_maintenance
+      - name: network_outages
+      - name: network_performance_metrics
+      - name: usage_records
+      - name: recharge_transactions
+      - name: complaints
+      - name: churn_events
+      - name: network_sessions
+      - name: network_events

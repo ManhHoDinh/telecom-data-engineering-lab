@@ -1,0 +1,111 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: "Calendar date dimension. Grain: 1 row per calendar day."
+    columns:
+      - name: date_key
+        tests: [unique, not_null]
+
+  - name: dim_region
+    description: "Geographic telecom operating regions. Grain: 1 row per region."
+    columns:
+      - name: region_sk
+        tests: [unique, not_null]
+      - name: region_id
+        tests: [unique, not_null]
+
+  - name: dim_network_technology
+    description: "Radio access technologies (2G, 3G, 4G_LTE, 5G). Grain: 1 row per technology."
+    columns:
+      - name: network_technology_sk
+        tests: [unique, not_null]
+
+  - name: dim_cell
+    description: "Radio cell tower dimension. Grain: 1 row per cell tower."
+    columns:
+      - name: cell_sk
+        tests: [unique, not_null]
+      - name: cell_id
+        tests: [unique, not_null]
+
+  - name: dim_plan
+    description: "Commercial mobile tariff plans. Grain: 1 row per mobile plan."
+    columns:
+      - name: plan_sk
+        tests: [unique, not_null]
+
+  - name: dim_customer
+    description: "Telecom customer dimension enriched with region and churn state. Grain: 1 row per customer."
+    columns:
+      - name: customer_sk
+        tests: [unique, not_null]
+      - name: customer_id
+        tests: [unique, not_null]
+
+  - name: dim_subscription
+    description: "Mobile subscription lines. Grain: 1 row per subscription."
+    columns:
+      - name: subscription_sk
+        tests: [unique, not_null]
+      - name: customer_sk
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_sk
+
+  - name: fact_usage
+    description: "Daily subscription-tower usage metrics. Grain: 1 row per validated usage record."
+    columns:
+      - name: usage_id
+        tests: [unique, not_null]
+      - name: date_key
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: subscription_sk
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_subscription')
+                field: subscription_sk
+
+  - name: fact_recharge
+    description: "Subscriber recharge and postpaid billing revenue transactions. Grain: 1 row per recharge transaction."
+    columns:
+      - name: recharge_id
+        tests: [unique, not_null]
+      - name: amount_vnd
+        tests: [not_null]
+
+  - name: fact_network_events
+    description: "Network telemetry events (drop, congestion, outage). Grain: 1 row per network event."
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+
+  - name: fact_network_performance
+    description: "Daily cell-tower radio KPIs and outage duration. Grain: 1 row per cell x 1 date."
+    columns:
+      - name: metric_id
+        tests: [unique, not_null]
+      - name: availability_pct
+        tests: [not_null]
+
+  - name: fact_complaints
+    description: "Customer network and billing complaints. Grain: 1 row per complaint."
+    columns:
+      - name: complaint_id
+        tests: [unique, not_null]
+
+  - name: fact_subscriber_snapshot
+    description: "Monthly subscriber usage, revenue, complaints, and churn snapshot. Grain: 1 row per subscription x month."
+    columns:
+      - name: snapshot_id
+        tests: [unique, not_null]

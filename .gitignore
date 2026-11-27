@@ -28,3 +28,11 @@ logs/
 *.log
 .DS_Store
 Thumbs.db
+
+# dbt & generated runtime outputs
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dashboards/report_summary.json
+dashboards/telecom_executive_dashboard.html
+ml/evaluation/ml_metrics_report.json
