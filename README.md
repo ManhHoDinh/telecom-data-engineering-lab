@@ -1,97 +1,200 @@
-# Telecom Data Engineering Lab
+# Telecom Data Intelligence Platform — Data Engineering Lab
 
-A progressive, end-to-end Data Engineering apprenticeship platform built around a synthetic **Telecom Data Intelligence Platform** (Phases 0–10).
+[![CI](https://github.com/ManhHoDinh/telecom-data-engineering-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/ManhHoDinh/telecom-data-engineering-lab/actions/workflows/ci.yml)
 
-## Architecture Overview
+A production-style, hardware-conscious **Telecom Data Engineering & Analytics Platform** built locally with **Python 3.13**, **PostgreSQL 16**, **dbt Core**, **DuckDB + PyArrow (Parquet)**, and **scikit-learn**, paired with a progressive 10-phase Data Engineering curriculum.
 
+---
+
+## Key Engineering Capabilities
+
+- **Deterministic Synthetic Telecom Engine (`src/data_generator/`):** Models 15 interrelated telecom entities (regions, 2G/3G/4G LTE/5G technologies, cell towers, plans, customers, subscriptions, recharges, usage, network sessions/events, outages, maintenance, complaints, churn, cell KPIs) with controlled incident simulation, schema evolution (`v1` $\rightarrow$ `v2`), defect injection, and disk-space guardrails.
+- **Medallion ELT with Data Contracts (`src/pipelines/`):**
+  - **Bronze:** Raw `JSONB` landing (`bronze.raw_records`) preserving original payloads and schema versions.
+  - **Quality Gate & Quarantine:** Normalizes formats, deduplicates by primary key, validates ranges & foreign keys, and isolates invalid records to `silver.quarantine_records` + `data/quarantine/*.jsonl`.
+  - **Silver:** Idempotent `ON CONFLICT DO UPDATE` upserts, `7`-day watermark lookback for late-arriving data, exponential-backoff retries, `ops.pipeline_runs` observability, and strict reconciliation (`rows_read == rows_loaded + rows_quarantined + duplicates_removed`).
+- **Dimensional Warehouse & SCD Type 2 (`dbt/`):** Kimball Star Schema (`7` dimensions, `6` facts, `1` intermediate view, `1` SCD Type 2 snapshot `snap_customers`) with `41` automated dbt data tests.
+- **Lakehouse & Engine Benchmarking (`src/lakehouse/`, `src/analytics/`):** Exports curated Parquet files queried via DuckDB and benchmarks **PostgreSQL vs DuckDB vs Pandas** alongside a broadcast-join PySpark job (`spark/jobs/`).
+- **Business Reporting & Incident RCA (`src/analytics/reports.py`):** Generates Executive, Network Performance, Customer Experience, Revenue, and Incident Root Cause Analysis reports (`dashboards/telecom_executive_dashboard.html`).
+- **Reproducible ML (`ml/`):** Leakage-free feature engineering from Gold/Silver tables for customer segmentation (K-Means/Hierarchical/DBSCAN/PCA), Random Forest churn & cell congestion risk classifiers, and traffic forecasting (7-day moving average baseline vs Random Forest), persisting predictions back to `ml.*`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    Gen["Synthetic Telecom Generator\n(CSV + JSONL | v1 & v2 | Defects)"]
+    Bronze["Bronze Layer\n(bronze.raw_records JSONB)"]
+    QGate["Quality Gate & Profiler\n(Dedup, Normalize, FK & Range Checks)"]
+    Quar["Quarantine\n(silver.quarantine_records + JSONL)"]
+    Silver["Silver Layer\n(15 Clean Tables + ops.watermarks)"]
+    Dbt["dbt Core Warehouse\n(Kimball Star Schema in gold + SCD2)"]
+    Lake["Parquet Lakehouse\n(PyArrow + DuckDB OLAP)"]
+    BI["BI Dashboard & Incident RCA\n(HTML + JSON + Metabase SQL)"]
+    ML["Reproducible ML\n(Clustering, RF, Forecasting -> ml.*)"]
+
+    Gen --> Bronze --> QGate
+    QGate -->|Invalid| Quar
+    QGate -->|Valid| Silver
+    Silver --> Dbt
+    Dbt --> Lake
+    Dbt --> BI
+    Dbt --> ML
+    Silver --> ML
 ```
-Synthetic Telecom Generator (CSV + JSONL, deterministic seed, defect injection)
-   │
-   ▼  Phase 4 ELT (Bronze JSONB -> Quality Gate / Quarantine -> Silver Upsert + Watermarks)
-PostgreSQL 16 (Docker, 512m limit)
-   │
-   ├──► Phase 6 dbt Core (Kimball Star Schema in `gold.*` + SCD2 `snap_customers` + 41 dbt tests)
-   │       │
-   │       ├──► Phase 5/8 Parquet Lakehouse + DuckDB OLAP & Engine Benchmark
-   │       ├──► Phase 7 Executive, Network, Experience, Revenue & Incident RCA Dashboard (HTML/JSON)
-   │       └──► Phase 9 Reproducible ML (K-Means/PCA, Random Forest Churn/Congestion, Forecasting)
-```
 
-## Technologies Used
+---
 
-- **Core Always-On Stack:** Python `3.13.1`, `uv`, Docker + Docker Compose, PostgreSQL `16.6-bookworm`, `psycopg`, `dbt-postgres`, `duckdb`, `pyarrow`, `pandas`, `scikit-learn`, `pytest`.
-- **Optional Profiled Stack (`infra/optional-stack.compose.yml`):** MinIO, Metabase, Apache Spark, Kafka, plus Airflow DAG blueprint (`dags/telecom_daily_elt_dag.py`).
+## Verified Local Metrics & Benchmarks
+
+Measured locally on Windows 11 Pro (4 cores / 8 threads, `small` preset: 500 customers, 45 days, 51,655 sessions):
+
+- **ELT Reconciliation:** `read=78,806` $\rightarrow$ `loaded=78,064`, `quarantined=311`, `duplicates=431` (`100%` accounted).
+- **dbt Build & Tests:** `21/21` models (`0` warnings), `1/1` SCD2 snapshot, `41/41` data tests passing.
+- **Automated Test Suite (`pytest`):** `15/15` unit, integration, warehouse contract, and Spark syntax tests passing.
+- **Engine Benchmark (51,655 sessions join + aggregation):**
+  - DuckDB (Parquet): `30.56 ms`
+  - PostgreSQL 16 (Docker): `36.61 ms`
+  - Pandas (Parquet): `537.90 ms`
+- **ML Evaluation:** Churn Random Forest ROC-AUC `0.9567` (test) / `0.9787` (5-fold CV); Congestion RF F1 `0.3764`; Traffic Forecast MAE `31.50 GB` (7-day MA baseline) vs `36.52 GB` (RF).
+
+---
 
 ## Prerequisites
 
-- Windows 11 Pro (x64) with Docker Desktop (WSL2 running)
-- Python 3.11–3.13 and `uv`
-- Git
+- **Docker Desktop** (running WSL2 backend)
+- **Python 3.11–3.13** (`3.13.1` verified) and [`uv`](https://docs.astral.sh/uv/) (or `pip`)
+- **Git 2.35+**
 
-## Quick Start & End-to-End Execution
+---
 
-### 1. Start PostgreSQL & Sync Python Environment
+## Quick Start
+
+### 1. Configure Environment & Start PostgreSQL
 
 ```powershell
-Copy-Item .env.example .env   # if .env does not exist
+Copy-Item .env.example .env   # Create local config (ignored by Git)
 docker compose up -d --wait
+```
+
+> **Note:** On fresh database creation, `docker-compose.yml` mounts both `infra/postgres/init.sql` and `infra/postgres/02_elt_schemas.sql` automatically. If you already had an existing `telecom_pg_data` volume from Phase 0, apply the ELT schemas once:
+> ```powershell
+> Get-Content infra/postgres/02_elt_schemas.sql | docker compose exec -T postgres psql -U telecom_de -d telecom_lab
+> ```
+
+### 2. Install Python Dependencies
+
+```powershell
 uv sync --python 3.13
 ```
 
-### 2. Apply ELT Schemas (only needed if `pg_data` already existed prior to Phase 4)
+### 3. Generate Data & Run End-to-End Pipeline
 
 ```powershell
-Get-Content infra/postgres/02_elt_schemas.sql | docker compose exec -T postgres psql -U telecom_de -d telecom_lab
-```
-
-### 3. Generate Data & Run ELT Pipeline (Phases 3–4)
-
-```powershell
+# Generate deterministic synthetic telecom data (presets: tiny, small, medium, large)
 uv run python scripts/utilities/generate_data.py --preset small --seed 42
+
+# Profile raw files (nulls, duplicates, distinct counts)
 uv run python scripts/utilities/profile_data.py --input-dir data/raw/small
+
+# Run Bronze -> Quality Gate -> Silver ELT pipeline
 uv run python scripts/utilities/run_pipeline.py --input-dir data/raw/small --mode full
 ```
 
-### 4. Build Warehouse Models & Parquet Lakehouse (Phases 5–6)
+### 4. Build Data Warehouse (`dbt`), Export Parquet & Run Analytics/ML
 
 ```powershell
 uv run dbt snapshot --project-dir dbt --profiles-dir dbt
 uv run dbt run --project-dir dbt --profiles-dir dbt
 uv run dbt test --project-dir dbt --profiles-dir dbt
+
 uv run python scripts/utilities/export_lakehouse.py
-```
-
-### 5. Generate BI Reports, Run Benchmark & ML Pipelines (Phases 7–9)
-
-```powershell
 uv run python scripts/utilities/generate_reports.py
 uv run python scripts/utilities/run_benchmark.py
 uv run python scripts/utilities/run_ml_pipeline.py
 ```
 
-View the interactive BI report at `dashboards/telecom_executive_dashboard.html`.
+Open `dashboards/telecom_executive_dashboard.html` in any browser to inspect the Executive, Network Performance, Customer Experience, Revenue, and Incident RCA reports.
 
-### 6. Run Validation & Automated Tests
+### 5. Validate Environment & Run Full Test Suite
 
 ```powershell
 uv run python scripts/validation/validate_env.py
-uv run pytest -v
+uv run pytest -v tests spark/tests
 ```
 
-### 7. Interactive SQL (`psql` via Docker)
+---
+
+## Optional Heavy Infrastructure Profiles
+
+To respect local RAM and disk budgets, optional services (`MinIO`, `Metabase`, `Kafka`, `Apache Spark`) live in [infra/optional-stack.compose.yml](infra/optional-stack.compose.yml) behind explicit `--profile` flags:
 
 ```powershell
-docker compose exec postgres psql -U telecom_de -d telecom_lab
+# Example: start Metabase BI on http://127.0.0.1:3000
+docker compose -f docker-compose.yml -f infra/optional-stack.compose.yml --profile metabase up -d
 ```
 
-## Stop & Reset Commands
+See [ADR-002](docs/architecture/architecture_decisions/ADR-002-local-infra-tradeoffs.md) for resource sizing and scaling trade-offs.
 
-- **Stop database (preserves data):** `docker compose stop`
-- **Stop & remove container (preserves volume):** `docker compose down`
-- **Full destructive reset (WARNING: wipes `telecom_pg_data`):** `docker compose down -v`
+---
+
+## Stop, Inspect & Reset
+
+- **Interactive SQL (`psql` inside Docker):**
+  ```powershell
+  docker compose exec postgres psql -U telecom_de -d telecom_lab
+  ```
+- **Stop services (preserves `telecom_pg_data` volume):**
+  ```powershell
+  docker compose stop
+  ```
+- **Remove containers (preserves `telecom_pg_data` volume):**
+  ```powershell
+  docker compose down
+  ```
+- **Destructive full reset (WARNING — deletes all database data):**
+  ```powershell
+  docker compose down -v
+  ```
+
+---
+
+## Repository Structure
+
+```text
+telecom-data-engineering-lab/
+├── .github/workflows/ci.yml        # Automated CI (Postgres service + pytest + dbt parse)
+├── config/                         # Dataset presets & configurable KPI/SLO thresholds
+├── dags/                           # Airflow daily orchestration DAG blueprint
+├── dashboards/                     # Metabase query pack & generated HTML/JSON reports
+├── data/                           # Sample CSVs + gitignored raw/processed/quarantine data
+├── dbt/                            # dbt Core project (staging, intermediate, marts, snapshots, tests)
+├── docs/                           # Curriculum roadmap, lessons (00-10), ADRs, data dictionary, runbooks
+├── exercises/                      # Hands-on learning tasks per phase
+├── infra/                          # Docker Compose optional profiles & PostgreSQL DDL scripts
+├── ml/                             # Feature engineering, clustering, Random Forest, forecasting
+├── scripts/                        # Setup, validation, and pipeline CLI entrypoints
+├── spark/                          # PySpark broadcast-join KPI aggregation job & syntax test
+├── sql/                            # Progressive SQL exercises & separated reference solutions
+├── src/                            # Core Python modules (generator, ingestion, quality, ELT, lakehouse, analytics)
+└── tests/                          # Unit, integration, and warehouse data-quality tests
+```
+
+---
+
+## Curriculum & Documentation
+
+- **Curriculum Roadmap:** [docs/roadmap.md](docs/roadmap.md)
+- **Progress Tracker:** [docs/learning_progress.md](docs/learning_progress.md)
+- **Lessons 00–10:** [Lesson 00](docs/lessons/lesson_00_environment_and_data_foundations.md) · [Lessons 01–05](docs/lessons/lesson_01_to_05_foundations_to_infra.md) · [Lessons 06–10](docs/lessons/lesson_06_to_10_warehouse_to_senior.md)
+- **Data Dictionary & KPIs:** [Full Warehouse Dictionary](docs/data_dictionary/full_warehouse_dictionary.md) · [Metric Definitions](docs/business/metric_definitions.md) · [Business Requirements](docs/business/business_requirements.md)
+- **Architecture & Operations:** [Architecture Overview](docs/architecture/architecture_overview.md) · [ADRs](docs/architecture/architecture_decisions/) · [Incident & Backfill Runbook](docs/runbooks/incident_and_backfill_runbook.md)
+
+---
 
 ## Troubleshooting
 
-- **Slow PostgreSQL connection (~130s delay on Windows):** Ensure `POSTGRES_HOST=127.0.0.1` in `.env` rather than `localhost` to avoid IPv6 `::1` fallback timeouts.
-- **Docker daemon not ready:** Ensure Docker Desktop is running (`wsl -l -v` shows `docker-desktop Running`).
-- **Large dataset blocked:** Preset `large` triggers a hardware guardrail if free disk < 5 GB; use `small` or `medium` for local study.
+- **Slow PostgreSQL connections (~130s delay on Windows):** Ensure `POSTGRES_HOST=127.0.0.1` (not `localhost`) in `.env` to avoid IPv6 `::1` fallback timeouts. See [windows_docker_networking.md](docs/troubleshooting/windows_docker_networking.md).
+- **Docker daemon unavailable:** Verify Docker Desktop is running (`wsl -l -v` shows `docker-desktop Running`).
+- **Large dataset blocked:** Preset `large` requires $\ge 5\text{ GB}$ free disk space by default; use `small` or `medium` for local development.
