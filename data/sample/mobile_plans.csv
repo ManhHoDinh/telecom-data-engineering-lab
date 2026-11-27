@@ -1,0 +1,5 @@
+plan_id,plan_name,billing_type,monthly_fee_vnd,data_allowance_gb,voice_minutes
+PLN-BASIC-PRE,Prepaid Basic 4G,PREPAID,70000.00,15.00,100
+PLN-STD-PRE,Prepaid Stream 4G,PREPAID,120000.00,45.00,300
+PLN-5G-PRO,5G Ultra Unlimited,POSTPAID,299000.00,150.00,1000
+PLN-ENT-5G,Enterprise Priority 5G,POSTPAID,499000.00,300.00,2500

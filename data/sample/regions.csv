@@ -1,0 +1,4 @@
+region_id,region_name,area_type,population_estimate
+REG-HN,Hanoi Metro,Urban,8500000
+REG-HCM,Ho Chi Minh City,Urban,9400000
+REG-QNA,Quang Nam,Rural,1520000

@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16.6-bookworm
+    container_name: telecom_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-telecom_lab}
+      POSTGRES_USER: ${POSTGRES_USER:-telecom_de}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-telecom_dev_password_change_me}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-telecom_de} -d ${POSTGRES_DB:-telecom_lab}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pg_data:
+    name: telecom_pg_data

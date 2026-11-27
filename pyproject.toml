@@ -1,0 +1,19 @@
+[project]
+name = "telecom-data-engineering-lab"
+version = "0.1.0"
+description = "Progressive Senior Data Engineering Learning Lab using a synthetic Telecom domain"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "psycopg[binary]>=3.2,<4.0",
+    "python-dotenv>=1.0,<2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0,<9.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
