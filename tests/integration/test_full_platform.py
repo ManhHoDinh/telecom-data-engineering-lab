@@ -12,8 +12,7 @@ from src.pipelines.telecom_elt import run_telecom_elt
 def test_incremental_elt_is_idempotent_and_reconciles() -> None:
     settings = load_settings()
     raw_dir = PROJECT_ROOT / "data" / "raw" / "small"
-    if not raw_dir.exists():
-        return
+    assert raw_dir.exists(), f"Missing generated dataset directory: {raw_dir}"
 
     with get_connection(settings) as conn:
         with conn.cursor() as cur:

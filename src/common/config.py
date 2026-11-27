@@ -40,14 +40,22 @@ def load_settings(env_file: Path | None = None) -> Settings:
     if target_env.exists():
         load_dotenv(dotenv_path=target_env, override=False)
 
+    app_env = os.getenv("APP_ENV", "local").lower()
+    password = os.getenv("POSTGRES_PASSWORD")
+    if not password:
+        if app_env in ("local", "test", "ci"):
+            password = "telecom_dev_password_change_me"
+        else:
+            raise ValueError(f"POSTGRES_PASSWORD must be set when APP_ENV='{app_env}'.")
+
     return Settings(
-        app_env=os.getenv("APP_ENV", "local"),
+        app_env=app_env,
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         postgres_host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
         postgres_port=int(os.getenv("POSTGRES_PORT", "5432")),
         postgres_db=os.getenv("POSTGRES_DB", "telecom_lab"),
         postgres_user=os.getenv("POSTGRES_USER", "telecom_de"),
-        postgres_password=os.getenv("POSTGRES_PASSWORD", "telecom_dev_password_change_me"),
+        postgres_password=password,
         dataset_preset=os.getenv("DATASET_PRESET", "tiny"),
     )
 

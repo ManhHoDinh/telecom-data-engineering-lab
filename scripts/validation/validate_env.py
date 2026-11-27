@@ -1,6 +1,7 @@
 """Phase 0 environment and PostgreSQL validation script."""
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -73,6 +74,12 @@ def check_sample_files() -> CheckResult:
 
 
 def check_docker_daemon() -> CheckResult:
+    if os.getenv("CI", "").lower() == "true":
+        return CheckResult(
+            name="Docker daemon",
+            passed=True,
+            detail="Skipped in CI (PostgreSQL provided by GitHub Actions service container)",
+        )
     try:
         proc = subprocess.run(
             ["docker", "ps", "--format", "{{.Names}}:{{.Status}}"],

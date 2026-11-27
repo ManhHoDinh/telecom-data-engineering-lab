@@ -24,25 +24,54 @@ A production-style, hardware-conscious **Telecom Data Engineering & Analytics Pl
 
 ```mermaid
 flowchart TB
-    Gen["Synthetic Telecom Generator\n(CSV + JSONL | v1 & v2 | Defects)"]
-    Bronze["Bronze Layer\n(bronze.raw_records JSONB)"]
-    QGate["Quality Gate & Profiler\n(Dedup, Normalize, FK & Range Checks)"]
-    Quar["Quarantine\n(silver.quarantine_records + JSONL)"]
-    Silver["Silver Layer\n(15 Clean Tables + ops.watermarks)"]
-    Dbt["dbt Core Warehouse\n(Kimball Star Schema in gold + SCD2)"]
-    Lake["Parquet Lakehouse\n(PyArrow + DuckDB OLAP)"]
-    BI["BI Dashboard & Incident RCA\n(HTML + JSON + Metabase SQL)"]
-    ML["Reproducible ML\n(Clustering, RF, Forecasting -> ml.*)"]
+    subgraph SRC["🔧 Data Generation"]
+        GEN["Synthetic Telecom Generator\n15 Entities • Seed 42\nSchema v1→v2 • Defect Injection"]
+    end
 
-    Gen --> Bronze --> QGate
-    QGate -->|Invalid| Quar
-    QGate -->|Valid| Silver
-    Silver --> Dbt
-    Dbt --> Lake
-    Dbt --> BI
-    Dbt --> ML
-    Silver --> ML
+    subgraph BRONZE["🥉 Bronze Layer"]
+        RAW["bronze.raw_records\nJSONB Payloads"]
+    end
+
+    subgraph QUALITY["🛡️ Quality Gate"]
+        PROF["Profiler → Normalizer → Dedup → FK Validator"]
+    end
+
+    subgraph QUARANTINE["⚠️ Quarantine"]
+        QUAR["silver.quarantine_records + JSONL"]
+    end
+
+    subgraph SILVER["🥈 Silver Layer"]
+        SIL["15 Clean Tables\nIdempotent UPSERT\nops.watermarks"]
+    end
+
+    subgraph GOLD["🥇 Gold — dbt Star Schema"]
+        DIM["7 Dimensions\ndate • region • tech • cell\nplan • customer • subscription"]
+        FACTS["6 Facts + SCD2 Snapshot\nusage • recharge • events\nperformance • complaints"]
+    end
+
+    subgraph CONSUME["📊 Consumption"]
+        LAKE["Parquet Lakehouse\nDuckDB OLAP"]
+        BI["BI Dashboard & RCA\nHTML + JSON"]
+        ML_OUT["ML Pipeline\nClustering • Churn RF\nCongestion RF • Forecast"]
+    end
+
+    GEN --> RAW --> PROF
+    PROF -->|"❌ Invalid"| QUAR
+    PROF -->|"✅ Valid"| SIL
+    SIL --> DIM & FACTS
+    FACTS --> LAKE & BI & ML_OUT
+    SIL -->|"Features"| ML_OUT
+
+    style SRC fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
+    style BRONZE fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style QUALITY fill:#fce4ec,stroke:#c62828,stroke-width:2px
+    style QUARANTINE fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    style SILVER fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    style GOLD fill:#fff8e1,stroke:#ff8f00,stroke-width:2px
+    style CONSUME fill:#ede7f6,stroke:#4527a0,stroke-width:2px
 ```
+
+> 📐 Full architecture diagrams (ERD, pipeline flow, infrastructure stack, ML pipeline, curriculum): [docs/architecture/architecture_overview.md](docs/architecture/architecture_overview.md)
 
 ---
 
@@ -164,7 +193,7 @@ See [ADR-002](docs/architecture/architecture_decisions/ADR-002-local-infra-trade
 
 ```text
 telecom-data-engineering-lab/
-├── .github/workflows/ci.yml        # Automated CI (Postgres service + pytest + dbt parse)
+├── .github/workflows/ci.yml        # End-to-end CI (generate → ELT → dbt → export → ML → pytest)
 ├── config/                         # Dataset presets & configurable KPI/SLO thresholds
 ├── dags/                           # Airflow daily orchestration DAG blueprint
 ├── dashboards/                     # Metabase query pack & generated HTML/JSON reports

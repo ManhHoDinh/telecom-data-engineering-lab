@@ -43,6 +43,10 @@ def build_customer_features(settings: Settings) -> pd.DataFrame:
             COUNT(*) AS complaint_count
         FROM gold.fact_complaints AS cm
         GROUP BY cm.customer_id
+    ),
+    ref_date AS (
+        SELECT COALESCE(MAX(usage_date), CURRENT_DATE) AS as_of_date
+        FROM gold.fact_usage
     )
     SELECT
         cu.customer_id,
@@ -50,7 +54,7 @@ def build_customer_features(settings: Settings) -> pd.DataFrame:
         cu.area_type,
         cu.segment,
         CASE WHEN cu.status = 'CHURNED' THEN 1 ELSE 0 END AS is_churned,
-        GREATEST(1, (DATE '2026-11-15' - cu.signup_date))::INTEGER AS tenure_days,
+        GREATEST(1, (rd.as_of_date - cu.signup_date))::INTEGER AS tenure_days,
         COALESCE(u.active_days, 0) AS active_days,
         COALESCE(u.total_data_mb, 0)::DOUBLE PRECISION AS total_data_mb,
         COALESCE(u.avg_daily_data_mb, 0)::DOUBLE PRECISION AS avg_daily_data_mb,
@@ -66,6 +70,7 @@ def build_customer_features(settings: Settings) -> pd.DataFrame:
         COALESCE(ra.total_revenue_vnd, 0)::DOUBLE PRECISION AS total_revenue_vnd,
         COALESCE(ca.complaint_count, 0) AS complaint_count
     FROM gold.dim_customer AS cu
+    CROSS JOIN ref_date AS rd
     LEFT JOIN usage_agg AS u ON cu.customer_id = u.customer_id
     LEFT JOIN session_agg AS sa ON cu.customer_id = sa.customer_id
     LEFT JOIN recharge_agg AS ra ON cu.customer_id = ra.customer_id

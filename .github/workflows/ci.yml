@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  unit-and-integration-tests:
+  e2e-platform-ci:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -24,6 +24,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      APP_ENV: ci
+      CI: "true"
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: 5432
       POSTGRES_DB: telecom_lab
@@ -34,9 +36,36 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
-      - run: uv sync
-      - run: psql "$DATABASE_URL" -f infra/postgres/init.sql -f infra/postgres/02_elt_schemas.sql
-        env:
-          DATABASE_URL: postgresql://telecom_de:telecom_dev_password_change_me@127.0.0.1:5432/telecom_lab
-      - run: uv run pytest -v
-      - run: uv run dbt parse --project-dir dbt --profiles-dir dbt
+      - run: uv sync --python 3.13
+      - name: Initialize PostgreSQL schemas
+        run: |
+          cp .env.example .env
+          uv run python -c "
+          from pathlib import Path
+          from src.common.config import load_settings
+          from src.common.db import get_connection
+          settings = load_settings()
+          with get_connection(settings, autocommit=True) as conn:
+              for sql_file in ('infra/postgres/init.sql', 'infra/postgres/02_elt_schemas.sql'):
+                  conn.execute(Path(sql_file).read_text(encoding='utf-8'))
+          print('Schemas initialized successfully.')
+          "
+      - name: Generate synthetic data & run Bronze-Silver ELT
+        run: |
+          uv run python scripts/setup/load_sample_data.py
+          uv run python scripts/utilities/generate_data.py --preset small --seed 42
+          uv run python scripts/utilities/run_pipeline.py --input-dir data/raw/small --mode full
+      - name: Build & test dbt Star Schema
+        run: |
+          uv run dbt snapshot --project-dir dbt --profiles-dir dbt
+          uv run dbt run --project-dir dbt --profiles-dir dbt
+          uv run dbt test --project-dir dbt --profiles-dir dbt
+      - name: Export Parquet Lakehouse, Reports & ML Pipeline
+        run: |
+          uv run python scripts/utilities/export_lakehouse.py
+          uv run python scripts/utilities/generate_reports.py
+          uv run python scripts/utilities/run_ml_pipeline.py
+      - name: Validate Environment & Run Full Test Suite
+        run: |
+          uv run python scripts/validation/validate_env.py
+          uv run pytest -v
