@@ -1,0 +1,13 @@
+# Configurable Telecom Business & SLA Definitions
+# Adjust thresholds per operator definition without changing SQL/Python logic.
+
+network_kpis:
+  min_healthy_availability_pct: 99.0
+  max_healthy_drop_rate_pct: 2.5
+  high_congestion_threshold_pct: 28.0
+  poor_throughput_4g_mbps: 15.0
+  poor_throughput_5g_mbps: 50.0
+
+pipeline_slo:
+  max_quarantine_rate_pct: 5.0
+  watermark_late_lookback_days: 7
